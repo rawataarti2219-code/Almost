@@ -1,0 +1,263 @@
+diff --git a/src/app/dashboard/page.tsx b/src/app/dashboard/page.tsx
+index 2a444da..9b7a866 100644
+--- a/src/app/dashboard/page.tsx
++++ b/src/app/dashboard/page.tsx
+@@ -17,34 +17,13 @@ const tabs = [
+   ["evidence", "Evidence graph", Workflow],
+   ["lab", "Intervention lab", FlaskConical],
+ ] as const;
+-const steps = [
+-  "Eligibility",
+-  "Personal details",
+-  "Document upload",
+-  "Final review",
+-];
+-type Report = { id: string; step: string; text: string };
++const barriers = ["Unclear instructions", "Technical error", "Missing resources", "Time or cost", "Access or eligibility", "Unsure", "Other"];
++type Report = { id: string; step: string; text: string; goal?: string; area?: string; barrier?: string; next?: string; outcome?: string };
+ const demo: Report[] = [
+-  {
+-    id: "D04",
+-    step: steps[2],
+-    text: "My PDF was rejected and the page just said ‘Invalid file’.",
+-  },
+-  {
+-    id: "D03",
+-    step: steps[0],
+-    text: "I couldn’t tell whether part-time students could apply.",
+-  },
+-  {
+-    id: "D02",
+-    step: steps[2],
+-    text: "I tried uploading a 4 MB transcript. I couldn’t find a size limit.",
+-  },
+-  {
+-    id: "D01",
+-    step: steps[3],
+-    text: "I wanted to correct my name but couldn’t find the edit button.",
+-  },
++  { id: "D04", goal: "Apply for a scholarship", area: "Education", step: "Upload transcript", barrier: barriers[0], text: "My PDF was rejected. I could not find the size limit." },
++  { id: "D03", goal: "Submit my portfolio", area: "Jobs", step: "Choose samples", barrier: barriers[0], text: "The employer asked for recent work without specifying a date range." },
++  { id: "D02", goal: "Learn Python", area: "Technology", step: "Install packages", barrier: barriers[1], text: "The terminal could not find pip." },
++  { id: "D01", goal: "Run my first 5K", area: "Fitness", step: "Schedule practice", barrier: barriers[3], text: "My work shifts overlap with the running club." },
+ ];
+ const key = "almost.reports.v1";
+ export default function Dashboard() {
+@@ -66,7 +45,8 @@ export default function Dashboard() {
+         !data.every(
+           (d) =>
+             d &&
+-            steps.includes(d.step) &&
++            typeof d.step === "string" &&
++            ["goal", "area", "barrier", "next", "outcome"].every(k => d[k] === undefined || typeof d[k] === "string") &&
+             typeof d.text === "string" &&
+             typeof d.id === "string",
+         )
+@@ -95,15 +75,17 @@ export default function Dashboard() {
+     event.preventDefault();
+     const form = new FormData(event.currentTarget);
+     const text = String(form.get("report")).trim();
+-    if (!text) {
+-      setNotice("Enter a description first.");
++    const read = (name: string) => String(form.get(name) ?? "").trim();
++    if (!read("goal") || !read("step") || !text.trim()) {
++      setNotice("Enter a goal, the step you reached and what happened.");
+       return;
+     }
+     if (
+       save([
+         {
+           id: crypto.randomUUID().slice(0, 8),
+-          step: String(form.get("step")),
++          goal: read("goal"), area: read("area") || "General",
++          step: read("step"), barrier: read("barrier"), next: read("next"),
+           text,
+         },
+         ...local,
+@@ -115,8 +97,9 @@ export default function Dashboard() {
+     }
+   }
+   const rows = sample ? demo : local;
+-  const groups = steps
+-    .map((step) => ({ step, items: rows.filter((r) => r.step === step) }))
++  const labelFor = (r: Report) => r.barrier || "Unclassified";
++  const groups = Array.from(new Set(rows.map(labelFor)))
++    .map((step) => ({ step, items: rows.filter((r) => labelFor(r) === step) }))
+     .filter((g) => g.items.length)
+     .sort((a, b) => b.items.length - a.items.length);
+   const current = tabs.find((t) => t[0] === page) || tabs[0];
+@@ -125,7 +108,7 @@ export default function Dashboard() {
+       <header>
+         <div className="wrap row">
+           <Brand />
+-          <span className="tag">Scholarship applications</span>
++          <span className="tag">All journeys</span>
+         </div>
+       </header>
+       <main className="wrap dash">
+@@ -171,10 +154,10 @@ export default function Dashboard() {
+           <>
+             <div className="grid3 mb-6">
+               {[
+-                ["Interrupted journeys", rows.length],
+-                ["Steps affected", groups.length],
++                ["Journeys recorded", rows.length],
++                ["Barrier categories", groups.length],
+                 [
+-                  "Most reported step",
++                  "Most reported barrier",
+                   groups[0]?.items.length === groups[1]?.items.length &&
+                   groups.length
+                     ? "Tie"
+@@ -210,8 +193,17 @@ export default function Dashboard() {
+               {rows.map((r) => (
+                 <div className="report" key={r.id}>
+                   <small>#{r.id}</small>
+-                  <strong>{r.step}</strong>
+-                  <p>{r.text}</p>
++                  <strong>{r.goal || r.step}</strong>
++                  <div className="break-words">
++                    <small>{r.goal ? [r.area, r.step, labelFor(r)].join(" / ") : "Earlier report"}</small>
++                    <p>{r.text}</p>
++                    {r.next && <p>Next attempt: {r.next}</p>}
++                    {!sample && <label>Self-reported progress
++                      <select disabled={!!error} value={r.outcome || "Still stuck"} onChange={e => save(local.map(item => item.id === r.id ? {...item, outcome: e.target.value} : item))}>
++                        {["Still stuck", "Made progress", "Completed", "Paused"].map(o => <option key={o}>{o}</option>)}
++                      </select>
++                    </label>}
++                  </div>
+                   {!sample && (
+                     <button
+                       aria-label={"Delete report " + r.id}
+@@ -232,14 +224,15 @@ export default function Dashboard() {
+           </>
+         ) : current[0] === "capture" ? (
+           <form className="card max-w-2xl" onSubmit={capture}>
+-            <h3>Apply for a scholarship</h3>
+-            <p>Use fictional details only. Reports stay in this browser.</p>
+-            <label>
+-              Where did you stop?
+-              <select name="step" defaultValue={steps[2]}>
+-                {steps.map((s) => (
+-                  <option key={s}>{s}</option>
+-                ))}
++            <h3>What did you almost accomplish?</h3>
++            <p>Saved in this browser only. Leave out names, passwords and sensitive details.</p>
++            <label>My goal<textarea name="goal" rows={1} required maxLength={120} placeholder="Publish my first website" /></label>
++            <label>Area (optional)<textarea name="area" rows={1} maxLength={50} placeholder="Technology, travel, art or any other field" /></label>
++            <label>Last step I reached<textarea name="step" rows={1} required maxLength={120} placeholder="Connected my domain" /></label>
++            <label>What got in the way?
++              <select name="barrier" defaultValue="" required>
++                <option disabled value="">Choose a barrier</option>
++                {barriers.map(b => <option key={b}>{b}</option>)}
+               </select>
+             </label>
+             <label>
+@@ -252,6 +245,7 @@ export default function Dashboard() {
+                 placeholder="I uploaded my PDF and saw ‘Invalid file’."
+               />
+             </label>
++            <label>What will you try next? (optional)<textarea name="next" rows={2} maxLength={300} placeholder="Check the domain settings" /></label>
+             <button disabled={!!error} className="btn">
+               Save journey <ArrowRight size={18} />
+             </button>
+@@ -261,7 +255,7 @@ export default function Dashboard() {
+             <p className="mb-6">
+               Observed evidence ·{" "}
+               {sample ? "Fictional reports" : "Local reports"} grouped by the
+-              step selected. Expand a step to inspect the original text.
++              barrier selected. Expand a barrier to inspect the original text.
+             </p>
+             {!groups.length && (
+               <a className="btn" href="#capture">
+@@ -288,7 +282,7 @@ export default function Dashboard() {
+         ) : (
+           <section className="card">
+             <span className="tag">Test plan · No results yet</span>
+-            <h3 className="my-4">Document upload</h3>
++            <h3 className="my-4">Example experiment · Scholarship upload</h3>
+             <p>
+               Hypothesis — Showing the file size limit before upload may help
+               more applicants finish.
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index 53dfd06..8e01cc6 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -2,9 +2,9 @@ import "@fontsource-variable/inter/index.css";
+ import "@fontsource-variable/manrope/index.css";
+ import "./globals.css";
+ export const metadata = {
+-  title: "ALMOST | Scholarship journeys",
++  title: "ALMOST | Unfinished journeys",
+   description:
+-    "Find where scholarship applicants get stuck and test clearer instructions.",
++    "Record any goal, explore common barriers and track what you tried next.",
+ };
+ export default function Layout({ children }: { children: React.ReactNode }) {
+   return (
+diff --git a/src/app/page.tsx b/src/app/page.tsx
+index da53f16..1914bbb 100644
+--- a/src/app/page.tsx
++++ b/src/app/page.tsx
+@@ -6,7 +6,7 @@ import {
+   ScanLine,
+   Workflow,
+   FlaskConical,
+-  GraduationCap,
++  Compass,
+   Flag,
+ } from "lucide-react";
+ import Brand from "./brand";
+@@ -102,7 +102,7 @@ function Trail() {
+             Start
+           </text>
+           <text x="453" y="129">
+-            Submit
++            Finish
+           </text>
+         </g>
+       </svg>
+@@ -112,8 +112,8 @@ function Trail() {
+       <div className="note">
+         <FileUp size={23} />
+         <div>
+-          <small>STEP 03 · BLOCKED</small>
+-          <strong>Document upload</strong>
++          <small>EXAMPLE · BLOCKED</small>
++          <strong>Job application</strong>
+           <p>“Why was my PDF rejected?”</p>
+         </div>
+       </div>
+@@ -124,7 +124,7 @@ const modules = [
+   [
+     ScanLine,
+     "Capture",
+-    "Record the step where an applicant stopped and what they saw.",
++    "Record the step where you reached and what got in your way.",
+     "capture",
+   ],
+   [
+@@ -158,18 +158,17 @@ export default function Home() {
+         <section className="hero">
+           <div>
+             <div className="tag">
+-              <GraduationCap size={18} /> Scholarship applications
++              <Compass size={18} /> Work, learning, daily life & more
+             </div>
+             <h1>
+-              Every unfinished
++              What did you
+               <br />
+-              journey has
++              almost
+               <br />
+-              <em>a reason.</em>
++              <em>accomplish?</em>
+             </h1>
+             <p>
+-              Find where scholarship applicants get stuck, see the evidence, and
+-              test changes that help them finish.
++              From learning Python to booking a train, record where you got stuck and see which barriers keep coming up.
+             </p>
+             <div className="actions">
+               <Link className="btn" href="/dashboard#capture">

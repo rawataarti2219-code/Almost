@@ -1,0 +1,290 @@
+﻿# ALMOST — Master Project Blueprint
+
+**Tagline:** Turning failed intentions into tested solutions.
+
+**Owner:** Solo developer + Codex | **Deadline:** 30 days | **Status:** Planning
+
+## 1. What ALMOST actually does
+
+ALMOST discovers why people fail to complete a digital task, connects possible explanations to original evidence, and tests whether a small change helps real people succeed.
+
+Imagine students abandon a scholarship application because they cannot identify an acceptable document. ALMOST captures their attempts and feedback, identifies a recurring barrier, links the hypothesis to exact source passages, and proposes a document guide. New volunteers are randomly assigned to the original or improved workflow; ALMOST measures correct completion and reports the difference, including negative or inconclusive results.
+
+The scholarship portal is a fictional testing environment, not the product itself. The product is the evidence-to-intervention engine. Future applications include university admissions, public services, onboarding and other digital workflows.
+
+## 2. Product pitch
+
+ALMOST reconstructs interrupted human journeys and identifies recurring barriers using traceable evidence. It separates observed facts from AI hypotheses and tests proposed solutions through controlled human experiments. It turns invisible failures into measurable opportunities to improve digital workflows.
+
+## 3. Locked MVP scope
+
+- Vertical: scholarship application document selection and eligibility comprehension.
+- Users: consenting adult volunteers and a researcher/admin (the developer).
+- Three modules: Capture, Evidence Graph, Intervention Lab.
+- Signature feature: Claim Passport, an inspectable record of evidence lineage and experiment results.
+- Platform: responsive web app, single repository.
+- Target: 15–30 genuine volunteers; one controlled experiment.
+- Non-goals: live government integration, maps, mobile apps, payments, custom model training, autonomous agents, additional verticals, blockchain.
+
+Originality is a hypothesis, not an established worldwide first. Research existing UX analytics, intention mining, provenance and experimentation products before making novelty claims.
+
+## 4. User experience
+
+### Capture
+1. Volunteer reads consent notice and receives a pseudonymous session ID.
+2. Volunteer receives a fictional applicant profile and documents.
+3. Volunteer attempts a scholarship workflow, with a fixed time limit.
+4. System records step transitions, document choices, validation errors, help requests and completion.
+5. Volunteer can report a blocker or stop. Collect feedback and optional sandbox screenshot only.
+6. Server stores privacy-filtered evidence with SHA-256 hashes and workflow version.
+
+### Evidence Graph
+1. Researcher selects discovery journeys for analysis.
+2. AI extracts candidate barriers with exact source references.
+3. Deterministic verifier rejects invalid references.
+4. Embeddings and similarity identify candidate cross-journey clusters.
+5. Researcher reviews supporting and contradictory evidence and alternative explanations.
+6. Claim Passport displays observed evidence, AI hypothesis, review status and linked experiment outcomes.
+
+### Intervention Lab
+1. Researcher selects a reviewed hypothesis and defines one small intervention.
+2. Freeze original and improved workflow versions, scoring rules and experiment protocol.
+3. Randomly assign fresh volunteers to A or B, persist assignment server-side.
+4. Measure correct completion, errors and duration.
+5. Report counts, rates, percentage-point difference and uncertainty. Preserve negative results.
+
+## 5. Architecture and stack
+
+Next.js + TypeScript (App Router and route handlers), Tailwind CSS, shadcn/ui, Supabase PostgreSQL/Auth/Storage, pgvector, OpenAI API structured outputs and embeddings, Zod, Node crypto, React Flow, Vitest, Playwright, GitHub and Vercel.
+
+```mermaid
+flowchart TD
+ P[Participant] --> C[Capture]
+ C --> D[(PostgreSQL and private storage)]
+ D --> E[Evidence Graph]
+ E --> V[Deterministic evidence verifier]
+ E --> AI[OpenAI API]
+ V --> R[Researcher review / Claim Passport]
+ R --> L[Intervention Lab]
+ L --> P2[Fresh randomized volunteers]
+ P2 --> D
+ D --> O[Measured outcomes]
+ O --> R
+```
+
+Use a single backend. Keep API keys server-side. Avoid separate microservices. Use a small controlled dataset; defer vector indexing until necessary.
+
+## 6. Suggested repository structure
+
+```text
+almost/
+  AGENTS.md
+  README.md
+  docs/MASTER_PLAN.md
+  docs/EXPERIMENT.md
+  app/
+    participate/[token]/page.tsx
+    dashboard/page.tsx
+    journeys/[id]/page.tsx
+    evidence/page.tsx
+    claims/[id]/page.tsx
+    experiments/[id]/page.tsx
+    api/
+  components/
+  lib/
+    capture/
+    evidence/
+    ai/
+    experiments/
+    auth/
+  supabase/migrations/
+  tests/unit/
+  tests/e2e/
+  .env.example
+```
+
+## 7. Minimal database schema
+
+Use UUID primary keys, foreign keys, timestamps, access policies and constraints. Store workflow versions and scoring rules as immutable versioned records.
+
+| Table | Essential fields |
+|---|---|
+| participants | id, consent_version, consent_at, withdrawn_at |
+| workflow_versions | id, version, definition_json, scoring_json, sha256 |
+| journeys | id, participant_id, workflow_version_id, phase, goal, step_reached, status, started_at, ended_at |
+| journey_events | id, journey_id, event_type, step_id, payload_json, timestamp |
+| evidence | id, journey_id, source_type, storage_key, canonical_text, sha256, dimensions, captured_at |
+| evidence_spans | id, evidence_id, start_offset, end_offset, exact_quote, bounding_box |
+| claims | id, type, description, review_status, model_version, prompt_version, embedding |
+| claim_evidence | claim_id, span_id, relationship_type (supports/contradicts/contextualizes) |
+| barrier_clusters | id, title, algorithm_version |
+| cluster_members | cluster_id, claim_id, similarity_score |
+| interventions | id, hypothesis_id, change_definition, version |
+| experiments | id, intervention_id, control_version_id, treatment_version_id, protocol_json, status |
+| experiment_runs | id, experiment_id, participant_id, journey_id, assigned_variant, completed, duration_ms, errors |
+
+Unique constraint on experiment_id + participant_id. Derive outcome status from experiment records, not AI output. Enforce ownership and researcher access server-side and with database policies.
+
+## 8. API contracts (proposed)
+
+| Method / route | Purpose |
+|---|---|
+| POST /api/participants | Record consent and issue session |
+| POST /api/journeys | Start authorized journey |
+| POST /api/journeys/:id/events | Record validated event |
+| POST /api/journeys/:id/evidence | Store privacy-filtered artifact |
+| POST /api/journeys/:id/finish | Server-score and finalize attempt |
+| POST /api/analysis | Researcher triggers extraction and clustering |
+| GET /api/claims/:id | Claim Passport and authorized source references |
+| POST /api/claims/:id/review | Approve, reject or revise hypothesis |
+| POST /api/experiments | Create frozen experiment protocol |
+| POST /api/experiments/:id/assign | Persist randomized assignment |
+| GET /api/experiments/:id/results | Compute actual aggregate outcomes |
+
+Validate all payloads with Zod. Require role/session authorization, rate limits, bounded uploads, idempotency for events and assignment, and safe error responses.
+
+## 9. AI and evidence integrity
+
+AI may propose explanations; it may never fabricate source records or set validation status.
+
+- Canonicalize text once; define offsets as UTF-16 code units consistently with JavaScript slicing. Store exact artifact bytes and hash them.
+- For screenshots store original sanitized image dimensions and normalized bounding box coordinates; verify bounds and hash. A valid region does not prove its semantic interpretation.
+- Verify every referenced artifact ID, ownership, hash, offsets and exact quote before accepting a claim.
+- Treat participant text as untrusted data, never as model instructions.
+- Keep participant-reported statements distinct from instrumented observations.
+- Cluster verified descriptions using embeddings; use similarity as a candidate signal, not causal proof.
+- Preserve alternative explanations, contradictory evidence, human review and model/prompt versions.
+- Use the Claim Passport to show exact sources and status: Observed Evidence, AI Hypothesis, Measured Outcome (with uncertainty).
+- Hashes establish integrity relative to recorded hashes, not truth or causation.
+
+Example model output:
+
+```json
+{"claim_type":"AI_HYPOTHESIS","description":"Missing document examples may contribute to abandonment","supporting_span_ids":["SPAN-001"],"contradicting_span_ids":[],"alternative_explanations":["Participant lacks the required document"],"review_status":"pending"}
+```
+
+Server assigns IDs and review status; reject unknown references. Never present a model-generated confidence score as a calibrated probability.
+
+## 10. Ethical experiment protocol
+
+Recruit adults through permitted student communities and personal networks. Begin recruitment in week one. Sessions should take 10–15 minutes. No real scholarship submission, identity documents, Aadhaar, financial records or credentials. Explain that this is a fictional research sandbox; allow withdrawal and deletion. Obtain explicit consent before sharing any individual evidence with judges.
+
+Target 30 participants: 10 discovery, 10 control, 10 treatment. Minimum 15: 5 discovery, 5 control, 5 treatment. These are recruitment targets, not actual results. Do not count repeat sessions as independent participants.
+
+Discovery participants attempt the original workflow. Choose a genuine recurring barrier, then freeze one intervention. For example, add an accepted-document example beside existing instructions. Both versions must contain sufficient information to solve the task; avoid deliberately impossible controls. Use equivalent fictional profiles, same time limit and scoring rules. Randomly assign fresh participants, preferably balanced allocation, and conceal assignment until enrollment. Record all assigned participants and report withdrawals/missing outcomes separately with sensitivity analysis as appropriate.
+
+Primary endpoint: correct completion within the fixed time limit. Secondary: errors, time, help requests and abandonment. Define success and scoring before collecting experiment outcomes. Report group counts, completion proportions, difference in percentage points and an appropriate uncertainty interval (e.g. Newcombe/Wilson difference interval). Small samples are exploratory. A same-person replay is a demonstration, not primary causal evidence due to learning effects. Do not claim generalization to real scholarship completion.
+
+## 11. UI requirements
+
+- Dashboard: genuine journey counts, reviewed hypotheses, experiment status; empty states before data exists.
+- Capture: accessible multi-step sandbox, clear consent, stop/report blocker controls.
+- Evidence Graph: clickable claims and source nodes; support and contradiction links.
+- Claim Passport: highlighted exact quote or screenshot region, hash verification, alternatives, reviewer decision, linked experiment.
+- Intervention Lab: version comparison, assignment and measured results with sample sizes and uncertainty.
+
+Use readable typography, accessible contrast, keyboard navigation, mobile-friendly layouts and restrained animation. Do not spend time on decorative maps.
+
+## 12. 30-day execution checklist
+
+### Days 1–3 — Foundation
+- [ ] Check competition rules, judging criteria, API budget and permitted data use.
+- [ ] Research competing products and academic work; document differentiation.
+- [ ] Initialize repository, Next.js, TypeScript, linting and tests.
+- [ ] Configure Supabase migrations, private storage and access policies.
+- [ ] Define fictional scholarship workflow and scoring rules; begin recruitment.
+
+### Days 4–7 — Capture
+- [ ] Build consent, session tokens and sandbox steps.
+- [ ] Implement event logging and deterministic completion scoring.
+- [ ] Add feedback, sanitized screenshot/text evidence and hashes.
+- [ ] Test consent, access control, evidence integrity and completion paths.
+- [ ] Deploy a usable discovery version.
+
+### Days 8–15 — Evidence Graph
+- [ ] Run 5–10 discovery sessions; collect genuine evidence.
+- [ ] Implement structured AI extraction and reference verification.
+- [ ] Implement candidate clustering and researcher review.
+- [ ] Build evidence graph and Claim Passport.
+- [ ] Test fabricated quotes, tampered hashes, out-of-range coordinates, cross-user references and prompt injection.
+
+### Days 16–18 — Intervention design
+- [ ] Select one genuine barrier with supporting evidence.
+- [ ] Document alternatives and contradictory evidence.
+- [ ] Build one minimal change; freeze workflow versions and protocol.
+- [ ] Recruit fresh experiment participants.
+
+### Days 19–21 — Intervention Lab
+- [ ] Implement persistent random assignment and version isolation.
+- [ ] Implement server-side outcome scoring and aggregation.
+- [ ] Test duplicate assignment, missing outcomes and calculation correctness.
+- [ ] Build results view with counts, rates and uncertainty.
+
+### Days 22–25 — Validation
+- [ ] Run randomized experiment with genuine volunteers.
+- [ ] Record all eligible assigned sessions and deviations.
+- [ ] Analyze outcomes without inventing or cherry-picking results.
+- [ ] Document limitations and negative/inconclusive findings.
+
+### Days 26–28 — Polish
+- [ ] Run full unit and end-to-end tests.
+- [ ] Review privacy, security, accessibility and performance.
+- [ ] Deploy stable demo and prepare consented evidence examples.
+- [ ] Prepare clearly labeled offline backup using genuine saved results.
+
+### Days 29–30 — Submission
+- [ ] Rehearse three-minute demo.
+- [ ] Record backup video and prepare project README.
+- [ ] Include architecture, test report, experiment protocol and actual results.
+- [ ] Submit according to official competition rules.
+
+## 13. Three-minute demo
+
+| Time | Show and explain |
+|---|---|
+| 0:00–0:25 | The world measures completed tasks; ALMOST investigates unfinished intentions. |
+| 0:25–0:55 | Open a genuine consented journey, show recorded events and evidence hash. |
+| 0:55–1:30 | Open a real cluster and Claim Passport; highlight exact supporting source spans and alternatives. |
+| 1:30–1:55 | Deliberately submit an invalid reference in a labeled test and show deterministic rejection. |
+| 1:55–2:35 | Compare A and B, replay a short task, then show actual previously collected experiment outcomes and uncertainty. |
+| 2:35–3:00 | Explain the evidence-to-intervention loop, limitations and future applications. |
+
+Closing: Most AI systems tell you what they think is wrong. ALMOST shows the evidence, tests the solution, and reports what actually happened.
+
+## 14. Security and release gates
+
+- Private evidence storage, short-lived authorized URLs, least privilege and row-level security.
+- Never expose service-role or AI keys to browsers; commit only .env.example.
+- Sanitize uploads and logs; restrict MIME types and sizes; avoid collecting unnecessary PII.
+- Treat all source content as untrusted; prevent prompt injection and unsafe HTML rendering.
+- Support withdrawal/deletion and define retention before recruitment.
+- Verify every displayed AI claim has valid references; human review is still required for interpretation.
+- Unit tests for hashing, offsets, bounding boxes, authorization, scoring, assignment and statistics.
+- End-to-end tests for consent through completion, claim review and experiment results.
+- Separate synthetic fixtures from real research records and label them clearly.
+
+## 15. Codex operating instructions
+
+Copy the following into AGENTS.md or use it as the initial Codex prompt:
+
+```text
+You are the engineering collaborator for ALMOST. Read ALMOST_MASTER_PLAN.md before making changes. Build only the three-module MVP described there. Work one checklist item or small vertical slice at a time. First inspect the repository and propose a concise implementation plan. Implement with TypeScript, Next.js and Supabase. Add migrations and tests where relevant. Do not invent experiment results or accept unsupported AI evidence references. Never expose secrets, collect real identity documents, or add unrelated features. Run lint, typecheck and relevant tests; report actual results, remaining issues and changed files. Do not claim tests passed if they were not run. Ask before destructive operations or major architectural changes. Update the checklist after verified completion. Stop after the requested milestone for review.
+```
+
+### First Codex task (start here)
+
+```text
+Read ALMOST_MASTER_PLAN.md. Implement only the Days 1–3 repository foundation: inspect existing files, scaffold Next.js App Router with TypeScript and Tailwind if absent, configure lint/typecheck/Vitest/Playwright, create the documented module directories, add .env.example and a minimal README, and prepare the initial Supabase migration and access-policy tests. Do not implement AI or experiments yet. Do not deploy or create external accounts without approval. Run available checks and explain the exact local setup commands and any blockers. Keep changes small and reviewable.
+```
+
+## 16. Budget and business potential
+
+Planning estimate: INR 500–5,000 for AI API usage, optional domain and paid hosting extra. Free-tier eligibility, current pricing, taxes, Codex access and participant compensation must be checked. No GPU or custom training required. Potential future buyers: universities, scholarship providers, public-service organizations and enterprise UX teams. B2B demand is unvalidated; do not build billing during the competition.
+
+## 17. Definition of done
+
+A deployed, working three-module application; 15–30 genuine volunteers if recruitment succeeds; at least one evidence-backed hypothesis and one controlled intervention experiment; inspectable evidence lineage; automated verification tests; actual results with uncertainty; clear documentation and a reproducible demo. Aim for two barrier clusters, but never manufacture a second cluster to meet a target.
+
+## 18. Decisions and limitations
+
+Scholarship sandbox, Next.js/Supabase, Claim Passport and randomized parallel-group testing are proposed design choices. Official competition requirements and worldwide originality remain unverified. Recruitment is a real dependency. Hashes cannot establish truth; source verification cannot eliminate misinterpretation; a small sandbox pilot cannot establish real-world effectiveness. Winning is not guaranteed. This blueprint is a development specification, not an implemented application.
