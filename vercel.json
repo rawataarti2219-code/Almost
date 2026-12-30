@@ -1,0 +1,4 @@
+{
+  "framework": "nextjs",
+  "buildCommand": "(test -f src/app/page.tsx || unzip -oq ALMOST-Vercel.zip 'src/*' || python3 -c \"import zipfile; z=zipfile.ZipFile('ALMOST-Vercel.zip'); z.extractall(members=[p for p in z.namelist() if p.startswith('src/')])\") && node -e \"const c=require('./tsconfig.json'); c.exclude.push('*.ts','*.tsx'); require('fs').writeFileSync('tsconfig.json',JSON.stringify(c))\" && npm run build"
+}
